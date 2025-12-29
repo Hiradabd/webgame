@@ -1,0 +1,22 @@
+{
+  "name": "3d-fps-game",
+  "version": "1.0.0",
+  "description": "A complete 3D First Person Shooter game with Three.js",
+  "main": "game.js",
+  "scripts": {
+    "start": "npx http-server . -p 8080 -c-1",
+    "serve": "npx http-server . -p 8080 -c-1"
+  },
+  "keywords": [
+    "game",
+    "fps",
+    "threejs",
+    "3d",
+    "shooter"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {},
+  "dependencies": {}
+}
+

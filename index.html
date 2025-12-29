@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بازی تیرانداز 3D - FPS Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            pointer-events: none;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        #crosshair::before {
+            width: 2px;
+            height: 20px;
+            top: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        #crosshair::after {
+            width: 20px;
+            height: 2px;
+            top: 50%;
+            left: 5px;
+            transform: translateY(-50%);
+        }
+
+        /* Health Bar */
+        #healthBar {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 300px;
+            height: 30px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #fff;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        #healthFill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ff0000, #ff4444);
+            transition: width 0.3s ease;
+        }
+
+        #healthText {
+            position: absolute;
+            top: 50%;
+            right: 10px;
+            transform: translateY(-50%);
+            color: #fff;
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 1;
+        }
+
+        /* Ammo Counter */
+        #ammo {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            color: #fff;
+            font-size: 32px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        #ammoReserve {
+            position: absolute;
+            bottom: 70px;
+            left: 30px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 20px;
+        }
+
+        /* Score */
+        #score {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        /* Reload Indicator */
+        #reloadIndicator {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffaa00;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            display: none;
+        }
+
+        /* Game Over Screen */
+        #gameOver {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            z-index: 1000;
+        }
+
+        #gameOver h1 {
+            font-size: 72px;
+            margin-bottom: 30px;
+            color: #ff0000;
+        }
+
+        #gameOver h2 {
+            font-size: 48px;
+            margin-bottom: 30px;
+        }
+
+        #gameOver button {
+            padding: 20px 40px;
+            font-size: 24px;
+            background: #4CAF50;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        #gameOver button:hover {
+            background: #45a049;
+        }
+
+        /* Win Screen */
+        #winScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            z-index: 1000;
+        }
+
+        #winScreen h1 {
+            font-size: 72px;
+            margin-bottom: 30px;
+            color: #4CAF50;
+        }
+
+        #winScreen h2 {
+            font-size: 48px;
+            margin-bottom: 30px;
+        }
+
+        #winScreen button {
+            padding: 20px 40px;
+            font-size: 24px;
+            background: #2196F3;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        #winScreen button:hover {
+            background: #0b7dda;
+        }
+
+        /* Instructions */
+        #instructions {
+            position: absolute;
+            bottom: 120px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* Boss Health Bar */
+        #bossHealthBar {
+            position: absolute;
+            top: 70px;
+            right: 20px;
+            width: 400px;
+            height: 40px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 3px solid #ff0000;
+            border-radius: 5px;
+            overflow: hidden;
+            display: none;
+        }
+
+        /* Level Selection Menu */
+        #levelSelect {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            z-index: 2000;
+        }
+
+        #levelSelect h1 {
+            font-size: 56px;
+            margin-bottom: 40px;
+            color: #4CAF50;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        #levelSelect h2 {
+            font-size: 32px;
+            margin-bottom: 30px;
+            color: #fff;
+        }
+
+        .level-container {
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 1200px;
+        }
+
+        .level-card {
+            background: linear-gradient(135deg, #2a2a4a, #3a3a5a);
+            border: 3px solid #555;
+            border-radius: 15px;
+            padding: 30px;
+            width: 280px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+        }
+
+        .level-card:hover {
+            transform: translateY(-10px);
+            border-color: #4CAF50;
+            box-shadow: 0 10px 30px rgba(76, 175, 80, 0.5);
+        }
+
+        .level-card h3 {
+            font-size: 28px;
+            margin-bottom: 15px;
+            color: #4CAF50;
+        }
+
+        .level-card.easy h3 {
+            color: #4CAF50;
+        }
+
+        .level-card.medium h3 {
+            color: #FF9800;
+        }
+
+        .level-card.hard h3 {
+            color: #f44336;
+        }
+
+        .level-card.nightmare h3 {
+            color: #9C27B0;
+        }
+
+        .level-card p {
+            font-size: 16px;
+            line-height: 1.8;
+            margin: 10px 0;
+            color: #ccc;
+        }
+
+        .level-difficulty {
+            font-size: 18px;
+            font-weight: bold;
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .level-card.easy .level-difficulty {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4CAF50;
+        }
+
+        .level-card.medium .level-difficulty {
+            background: rgba(255, 152, 0, 0.2);
+            color: #FF9800;
+        }
+
+        .level-card.hard .level-difficulty {
+            background: rgba(244, 67, 54, 0.2);
+            color: #f44336;
+        }
+
+        .level-card.nightmare .level-difficulty {
+            background: rgba(156, 39, 176, 0.2);
+            color: #9C27B0;
+        }
+
+        #bossHealthFill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ff0000, #ff6600);
+            transition: width 0.3s ease;
+        }
+
+        #bossHealthLabel {
+            position: absolute;
+            top: 50%;
+            right: 10px;
+            transform: translateY(-50%);
+            color: #fff;
+            font-weight: bold;
+            font-size: 16px;
+            z-index: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="canvas"></canvas>
+        <div id="ui" style="display: none;">
+            <div id="crosshair"></div>
+            
+            <div id="healthBar">
+                <div id="healthFill"></div>
+                <div id="healthText">100 / 100</div>
+            </div>
+
+            <div id="bossHealthBar">
+                <div id="bossHealthFill"></div>
+                <div id="bossHealthLabel">باس: 100%</div>
+            </div>
+
+            <div id="score">امتیاز: 0</div>
+            <div id="ammo">30</div>
+            <div id="ammoReserve">ذخیره: 90</div>
+            <div id="reloadIndicator">در حال بارگذاری مجدد...</div>
+
+            <div id="instructions">
+                WASD: حرکت<br>
+                ماوس: نگاه کردن<br>
+                کلیک چپ: تیراندازی<br>
+                R: بارگذاری مجدد<br>
+                Space: پرش<br>
+                Shift: دویدن<br>
+                CTRL: کاور/چمباتمه<br>
+                Scroll یا راست کلیک: زوم<br>
+                E: تعامل
+            </div>
+
+            <!-- Minimap -->
+            <div id="minimap" style="position: absolute; bottom: 20px; left: 20px; width: 200px; height: 200px; background: rgba(0, 0, 0, 0.7); border: 2px solid #fff; border-radius: 5px; overflow: hidden;">
+                <canvas id="minimapCanvas" width="200" height="200"></canvas>
+            </div>
+
+            <!-- Mission UI -->
+            <div id="missionInfo" style="position: absolute; top: 80px; right: 20px; background: rgba(0, 0, 0, 0.7); color: #fff; padding: 15px; border-radius: 5px; border: 2px solid #4CAF50; max-width: 300px; display: none;">
+                <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px; color: #4CAF50;">📋 ماموریت فعلی</div>
+                <div id="missionContent"></div>
+            </div>
+
+            <!-- Dialogue Box -->
+            <div id="dialogueBox" style="position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.9); color: #fff; padding: 20px; border-radius: 10px; border: 3px solid #4CAF50; max-width: 600px; display: none; z-index: 200;">
+                <div id="dialogueName" style="font-size: 24px; font-weight: bold; color: #4CAF50; margin-bottom: 10px;"></div>
+                <div id="dialogueText" style="font-size: 18px; line-height: 1.6;"></div>
+            </div>
+
+            <div id="gameOver">
+                <h1>بازی تمام شد!</h1>
+                <h2 id="finalScore">امتیاز نهایی: 0</h2>
+                <button onclick="location.reload()">دوباره شروع کن</button>
+            </div>
+
+            <div id="winScreen">
+                <h1>پیروز شدید! 🎉</h1>
+                <h2 id="winScore">امتیاز نهایی: 0</h2>
+                <button onclick="location.reload()">دوباره بازی کن</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="game.js"></script>
+</body>
+</html>
