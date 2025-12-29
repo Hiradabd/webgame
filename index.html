@@ -383,11 +383,38 @@
             font-size: 16px;
             z-index: 1;
         }
+
+        /* Start Message */
+        #startMessage {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 30px 50px;
+            border-radius: 10px;
+            border: 3px solid #4CAF50;
+            text-align: center;
+            z-index: 2000;
+            font-size: 24px;
+            pointer-events: none;
+        }
+
+        #startMessage h2 {
+            margin-bottom: 15px;
+            color: #4CAF50;
+        }
+
+        #startMessage p {
+            font-size: 18px;
+            margin: 10px 0;
+        }
     </style>
 </head>
 <body>
     <div id="gameContainer">
-        <canvas id="canvas"></canvas>
+        <canvas id="canvas" tabindex="0"></canvas>
         <div id="ui" style="display: none;">
             <div id="crosshair"></div>
             
@@ -446,6 +473,13 @@
                 <h2 id="winScore">امتیاز نهایی: 0</h2>
                 <button onclick="location.reload()">دوباره بازی کن</button>
             </div>
+        </div>
+
+        <!-- Start Message -->
+        <div id="startMessage">
+            <h2>برای شروع بازی کلیک کنید</h2>
+            <p>بعد از کلیک، ماوس شما قفل می‌شود</p>
+            <p>برای آزاد کردن ماوس، ESC را فشار دهید</p>
         </div>
 
     </div>

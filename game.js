@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Game configuration (no levels, just story-based)
 const gameConfig = {
-    enemySpeed: 0.02,
+    enemySpeed: 0.05, // سرعت بیشتر برای دشمنان
     enemyDamage: 8,
     enemyHealth: 100,
     enemyShootCooldown: 2000,
@@ -10,6 +10,7 @@ const gameConfig = {
 };
 
 let gameStarted = false;
+let gameInitialized = false;
 
 // ========== Story System ==========
 const storyState = {
@@ -99,6 +100,9 @@ function initRenderer() {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     
+    // Enable game and movement as soon as renderer is ready
+    gameStarted = true;
+    
     return true;
 }
 
@@ -138,8 +142,8 @@ const player = {
     jumpVelocity: 0.3
 };
 
-// Camera setup (first-person)
-camera.position.set(0, 5, 0);
+// Camera setup (first-person) - start outside buildings to avoid collision
+camera.position.set(-30, 5, -30);
 
 // ========== Gun Model (First Person View) ==========
 const gunGroup = new THREE.Group();
@@ -183,11 +187,13 @@ const onMouseMove = (event) => {
     camera.quaternion.setFromEuler(euler);
 };
 
-document.addEventListener('mousemove', onMouseMove);
+// Mouse move will be handled by setupPointerLock when pointer lock is active
 
 // Pointer lock will be set up after DOM is ready
 function setupPointerLock() {
     const canvasElement = document.getElementById('canvas');
+    const startMessage = document.getElementById('startMessage');
+    
     if (canvasElement) {
         canvasElement.addEventListener('click', () => {
             canvasElement.requestPointerLock();
@@ -196,8 +202,16 @@ function setupPointerLock() {
         document.addEventListener('pointerlockchange', () => {
             if (document.pointerLockElement === canvasElement) {
                 document.addEventListener('mousemove', onMouseMove);
+                // Hide start message when pointer lock is active
+                if (startMessage) {
+                    startMessage.style.display = 'none';
+                }
             } else {
                 document.removeEventListener('mousemove', onMouseMove);
+                // Show start message when pointer lock is released
+                if (startMessage) {
+                    startMessage.style.display = 'block';
+                }
             }
         });
     }
@@ -205,11 +219,28 @@ function setupPointerLock() {
 
 // Keyboard controls
 const onKeyDown = (event) => {
+    // Prevent default for game controls
+    if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'KeyR', 'ControlLeft', 'ControlRight', 'KeyE'].includes(event.code)) {
+        event.preventDefault();
+    }
+    
     switch (event.code) {
-        case 'KeyW': moveForward = true; break;
-        case 'KeyS': moveBackward = true; break;
-        case 'KeyA': moveLeft = true; break;
-        case 'KeyD': moveRight = true; break;
+        case 'KeyW': 
+            moveForward = true; 
+            console.log('W pressed, moveForward:', moveForward);
+            break;
+        case 'KeyS': 
+            moveBackward = true; 
+            console.log('S pressed, moveBackward:', moveBackward);
+            break;
+        case 'KeyA': 
+            moveLeft = true; 
+            console.log('A pressed, moveLeft:', moveLeft);
+            break;
+        case 'KeyD': 
+            moveRight = true; 
+            console.log('D pressed, moveRight:', moveRight);
+            break;
         case 'Space': if (canJump && !isCrouching) { player.velocity.y = player.jumpVelocity; canJump = false; } break;
         case 'ShiftLeft': isRunning = true; break;
         case 'KeyR': reload(); break;
@@ -220,6 +251,11 @@ const onKeyDown = (event) => {
 };
 
 const onKeyUp = (event) => {
+    // Prevent default for game controls
+    if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'KeyR', 'ControlLeft', 'ControlRight', 'KeyE'].includes(event.code)) {
+        event.preventDefault();
+    }
+    
     switch (event.code) {
         case 'KeyW': moveForward = false; break;
         case 'KeyS': moveBackward = false; break;
@@ -231,8 +267,30 @@ const onKeyUp = (event) => {
     }
 };
 
-document.addEventListener('keydown', onKeyDown);
-document.addEventListener('keyup', onKeyUp);
+// Register keyboard events - make sure they're registered after DOM is ready
+function setupKeyboardControls() {
+    // Remove old listeners if they exist
+    document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('keyup', onKeyUp);
+    
+    // Add new listeners
+    document.addEventListener('keydown', onKeyDown, false);
+    document.addEventListener('keyup', onKeyUp, false);
+    
+    console.log('Keyboard controls registered');
+    console.log('gameStarted:', gameStarted);
+    
+    // Test: Try to set a movement flag directly
+    setTimeout(() => {
+        console.log('Testing movement flags:', {
+            moveForward,
+            moveBackward,
+            moveLeft,
+            moveRight,
+            gameStarted
+        });
+    }, 1000);
+}
 
 // ========== Obstacles ==========
 const obstacles = [];
@@ -259,10 +317,68 @@ function createHouse(x, z, width = 15, depth = 15, height = 10) {
     const wallMaterial = new THREE.MeshStandardMaterial({ color: 0x8b6f47 });
     const wallGeometry = new THREE.BoxGeometry(width, height, 0.3);
     
-    // Front wall
-    const frontWall = new THREE.Mesh(wallGeometry, wallMaterial);
-    frontWall.position.set(0, height / 2, depth / 2);
-    houseGroup.add(frontWall);
+    // Front wall with door opening
+    const doorWidth = 4; // بزرگ‌تر برای عبور راحت‌تر
+    const doorHeight = 4; // بلندتر
+    const wallLeftWidth = (width - doorWidth) / 2;
+    const wallRightWidth = (width - doorWidth) / 2;
+    
+    // Left part of front wall
+    if (wallLeftWidth > 0) {
+        const frontWallLeft = new THREE.Mesh(
+            new THREE.BoxGeometry(wallLeftWidth, height, 0.3),
+            wallMaterial
+        );
+        frontWallLeft.position.set(-(doorWidth + wallLeftWidth) / 2, height / 2, depth / 2);
+        houseGroup.add(frontWallLeft);
+    }
+    
+    // Right part of front wall
+    if (wallRightWidth > 0) {
+        const frontWallRight = new THREE.Mesh(
+            new THREE.BoxGeometry(wallRightWidth, height, 0.3),
+            wallMaterial
+        );
+        frontWallRight.position.set((doorWidth + wallRightWidth) / 2, height / 2, depth / 2);
+        houseGroup.add(frontWallRight);
+    }
+    
+    // Top part of front wall (above door)
+    if (height > doorHeight) {
+        const frontWallTop = new THREE.Mesh(
+            new THREE.BoxGeometry(doorWidth, height - doorHeight, 0.3),
+            wallMaterial
+        );
+        frontWallTop.position.set(0, (height + doorHeight) / 2, depth / 2);
+        houseGroup.add(frontWallTop);
+    }
+    
+    // Door frame
+    const doorFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x654321 });
+    // Left door frame
+    const doorFrameLeft = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, doorHeight, 0.3),
+        doorFrameMaterial
+    );
+    doorFrameLeft.position.set(-doorWidth / 2, doorHeight / 2, depth / 2);
+    houseGroup.add(doorFrameLeft);
+    
+    // Right door frame
+    const doorFrameRight = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, doorHeight, 0.3),
+        doorFrameMaterial
+    );
+    doorFrameRight.position.set(doorWidth / 2, doorHeight / 2, depth / 2);
+    houseGroup.add(doorFrameRight);
+    
+    // Door (wooden)
+    const doorMaterial = new THREE.MeshStandardMaterial({ color: 0x4a3728 });
+    const door = new THREE.Mesh(
+        new THREE.BoxGeometry(doorWidth - 0.2, doorHeight, 0.15),
+        doorMaterial
+    );
+    door.position.set(0, doorHeight / 2, depth / 2 - 0.05);
+    houseGroup.add(door);
     
     // Back wall
     const backWall = new THREE.Mesh(wallGeometry, wallMaterial);
@@ -461,56 +577,57 @@ function createRoad(x, z, width, depth) {
 }
 
 // Create organized town with streets (grid layout with proper spacing)
-// Main streets
-createRoad(0, 0, townSize + 20, 5); // Main horizontal street
-createRoad(0, 0, 5, townSize + 20); // Main vertical street
+// Main streets - بزرگ‌تر برای فاصله بیشتر
+createRoad(0, 0, 170, 5); // Main horizontal street
+createRoad(0, 0, 5, 170); // Main vertical street
 
 // Create town buildings in organized blocks with streets between them
-// Block spacing: 20 units between house centers (15 house + 5 street)
-const blockSpacing = 20;
+// Block spacing: 30 units between house centers (15 house + 15 street) - فاصله بیشتر
+const blockSpacing = 30;
+const houseSize = 15;
 
 // Row 1 (north)
-createHouse(-40, 40);
-createRoad(-20, 40, 5, 20); // Street
-createHouse(0, 40);
-createRoad(20, 40, 5, 20);
-createHouse(40, 40);
+createHouse(-60, 60);
+createRoad(-30, 60, 5, 30); // Street
+createHouse(0, 60);
+createRoad(30, 60, 5, 30);
+createHouse(60, 60);
 
 // Row 2
-createHouse(-40, 20);
-createRoad(-20, 20, 5, 20);
-createHouse(0, 20);
-createRoad(20, 20, 5, 20);
-createHouse(40, 20);
+createHouse(-60, 30);
+createRoad(-30, 30, 5, 30);
+createHouse(0, 30);
+createRoad(30, 30, 5, 30);
+createHouse(60, 30);
 
 // Row 3 (center with shops and leader's house)
-createRoad(-40, 0, 20, 5); // Cross street
-createHouse(-40, 0);
-createRoad(-20, 0, 5, 20);
-createShop(0, -20);
-createRoad(0, -5, 20, 5); // Cross street
+createRoad(-60, 0, 30, 5); // Cross street
+createHouse(-60, 0);
+createRoad(-30, 0, 5, 30);
+createShop(0, -30);
+createRoad(0, -15, 30, 5); // Cross street
 createHouse(0, 0, 15, 15, 12); // Leader's house
-createRoad(20, 0, 5, 20);
-createShop(0, 20);
-createHouse(40, 0);
-createRoad(40, 0, 20, 5);
+createRoad(30, 0, 5, 30);
+createShop(0, 30);
+createHouse(60, 0);
+createRoad(60, 0, 30, 5);
 
 // Row 4
-createHouse(-40, -20);
-createRoad(-20, -20, 5, 20);
-createHouse(0, -20);
-createRoad(20, -20, 5, 20);
-createHouse(40, -20);
+createHouse(-60, -30);
+createRoad(-30, -30, 5, 30);
+createHouse(0, -30);
+createRoad(30, -30, 5, 30);
+createHouse(60, -30);
 
 // Row 5 (south)
-createHouse(-40, -40);
-createRoad(-20, -40, 5, 20);
-createHouse(0, -40);
-createRoad(20, -40, 5, 20);
-createHouse(40, -40);
+createHouse(-60, -60);
+createRoad(-30, -60, 5, 30);
+createHouse(0, -60);
+createRoad(30, -60, 5, 30);
+createHouse(60, -60);
 
-// Create fence around town (at town boundaries)
-createFence(0, 0, townSize, townSize, 3);
+// Create fence around town (at town boundaries) - بزرگ‌تر برای فاصله بیشتر خانه‌ها
+createFence(0, 0, 150, 150, 3); // بزرگ‌تر از townSize برای فاصله بیشتر
 
 // ========== Create Forest Area (East of town) ==========
 function createTree(x, z, height = 8) {
@@ -799,7 +916,7 @@ let lastShotTime = 0;
 const fireRate = 150; // milliseconds between shots
 
 function shoot() {
-    if (gameState.gameOver || gameState.gameWon || gameState.isReloading) return;
+    if (gameState.gameOver || gameState.gameWon || gameState.isReloading || !gameStarted) return;
     
     const currentTime = Date.now();
     if (currentTime - lastShotTime < fireRate) return;
@@ -881,14 +998,28 @@ function setupCanvasEventListeners() {
     });
 
     canvas.addEventListener('mousedown', (event) => {
-        if (event.button === 0 && document.pointerLockElement === canvas) {
-            shoot();
+        // Focus canvas to ensure keyboard events work
+        canvas.focus();
+        
+        if (event.button === 0) {
+            // Left click - shoot or request pointer lock
+            if (document.pointerLockElement === canvas) {
+                shoot();
+            } else {
+                // Request pointer lock on first click
+                canvas.requestPointerLock();
+            }
         } else if (event.button === 2) {
             // Right click for zoom
             event.preventDefault();
             isZoomed = !isZoomed;
             currentFOV = isZoomed ? zoomedFOV : defaultFOV;
         }
+    });
+    
+    // Also focus on click anywhere on canvas
+    canvas.addEventListener('click', () => {
+        canvas.focus();
     });
 
     canvas.addEventListener('contextmenu', (event) => {
@@ -967,27 +1098,24 @@ function spawnEnemy() {
     let x, z;
     let attempts = 0;
     
-    // Spawn enemies in forest area (east of town)
+    // Spawn enemies closer to town - بیشتر دشمنان نزدیک شهر spawn شوند
     do {
-        // 70% chance to spawn in forest, 30% elsewhere
-        if (Math.random() < 0.7) {
+        // 60% chance to spawn near town (coming towards town), 40% in forest
+        if (Math.random() < 0.6) {
+            // Spawn near town boundaries (coming towards town)
+            const angle = Math.random() * Math.PI * 2;
+            const distance = 80 + Math.random() * 40; // 80 to 120 units from center
+            x = Math.cos(angle) * distance;
+            z = Math.sin(angle) * distance;
+        } else {
             // Forest area (east of town)
             x = 70 + Math.random() * 80; // 70 to 150
             z = -100 + Math.random() * 200; // -100 to 100
-        } else {
-            // Random spawn elsewhere (but not too close to town center)
-            x = (Math.random() - 0.5) * 300;
-            z = (Math.random() - 0.5) * 300;
-            // Avoid town center area
-            if (Math.abs(x) < 60 && Math.abs(z) < 60) {
-                x = x < 0 ? -80 : 80;
-                z = z < 0 ? -80 : 80;
-            }
         }
         attempts++;
     } while (
-        (Math.abs(x - camera.position.x) < 15 ||
-        Math.abs(z - camera.position.z) < 15) &&
+        (Math.abs(x - camera.position.x) < 20 ||
+        Math.abs(z - camera.position.z) < 20) &&
         attempts < 20
     );
     
@@ -1077,15 +1205,29 @@ function checkCollision(pos1, pos2, radius1, radius2) {
 }
 
 function checkObstacleCollision(position, radius = 1) {
-    for (const obstacle of obstacles) {
-        const obstaclePos = new THREE.Vector3(
-            obstacle.position.x,
-            position.y,
-            obstacle.position.z
-        );
-        if (checkCollision(position, obstaclePos, radius, 2)) {
-            return true;
+    try {
+        for (const obstacle of obstacles) {
+            if (!obstacle || !obstacle.position) continue;
+            
+            const obstaclePos = new THREE.Vector3(
+                obstacle.position.x,
+                position.y,
+                obstacle.position.z
+            );
+            
+            // برای درخت‌ها، فقط collision با تنه را چک می‌کنیم (نه با برگ‌ها)
+            let obstacleRadius = 2; // پیش‌فرض
+            if (obstacle.type === 'tree') {
+                obstacleRadius = 0.8; // تنه درخت کوچک‌تر است
+            }
+            
+            if (checkCollision(position, obstaclePos, radius, obstacleRadius)) {
+                return true;
+            }
         }
+    } catch (error) {
+        console.error('Error in checkObstacleCollision:', error);
+        return false; // در صورت خطا، collision را false برگردان
     }
     return false;
 }
@@ -1097,17 +1239,68 @@ function checkBuildingCollision(position, radius = 1) {
         const size = building.size;
         
         // Check if position is within building bounds (including walls)
+        // Only check horizontal collision, not vertical (player can be above buildings)
         const halfWidth = size.width / 2 + radius;
         const halfDepth = size.depth / 2 + radius;
-        const maxHeight = size.height;
         
-        if (position.x >= buildingPos.x - halfWidth &&
-            position.x <= buildingPos.x + halfWidth &&
-            position.z >= buildingPos.z - halfDepth &&
-            position.z <= buildingPos.z + halfDepth &&
-            position.y >= 0 &&
-            position.y <= maxHeight + radius) {
-            return true;
+        // Only check if player is at ground level or inside building height
+        if (position.y <= size.height + radius) {
+            const isInXRange = position.x >= buildingPos.x - halfWidth &&
+                              position.x <= buildingPos.x + halfWidth;
+            const isInZRange = position.z >= buildingPos.z - halfDepth &&
+                              position.z <= buildingPos.z + halfDepth;
+            
+            if (isInXRange && isInZRange) {
+                // Door is on the front wall (positive Z side) at center X
+                const doorWidth = 4; // باید با doorWidth در createHouse یکسان باشد
+                const doorZ = buildingPos.z + size.depth / 2;
+                
+                // Check if player is at the door position (front wall, center X)
+                const isAtDoorX = Math.abs(position.x - buildingPos.x) < doorWidth / 2 + radius;
+                const isAtDoorZ = Math.abs(position.z - doorZ) < 0.8; // Allow some tolerance
+                
+                // Allow entry/exit through door
+                if (isAtDoorX && isAtDoorZ) {
+                    // Player is at door, allow movement through it
+                    continue;
+                }
+                
+                // Check if player is inside the building (through door)
+                // Inside means between the walls (not touching walls)
+                const wallThickness = 0.3;
+                const isInside = position.x > buildingPos.x - size.width / 2 + wallThickness + radius &&
+                                position.x < buildingPos.x + size.width / 2 - wallThickness - radius &&
+                                position.z > buildingPos.z - size.depth / 2 + wallThickness + radius &&
+                                position.z < buildingPos.z + size.depth / 2 - wallThickness - radius;
+                
+                if (isInside) {
+                    // Player is inside building, allow movement
+                    continue;
+                }
+                
+                // Check if player is trying to go through side or back walls
+                // Side walls (left and right)
+                const isAtLeftWall = Math.abs(position.x - (buildingPos.x - size.width / 2)) < wallThickness + radius &&
+                                    position.z >= buildingPos.z - size.depth / 2 &&
+                                    position.z <= buildingPos.z + size.depth / 2;
+                const isAtRightWall = Math.abs(position.x - (buildingPos.x + size.width / 2)) < wallThickness + radius &&
+                                     position.z >= buildingPos.z - size.depth / 2 &&
+                                     position.z <= buildingPos.z + size.depth / 2;
+                
+                // Back wall (negative Z)
+                const isAtBackWall = Math.abs(position.z - (buildingPos.z - size.depth / 2)) < wallThickness + radius &&
+                                    position.x >= buildingPos.x - size.width / 2 &&
+                                    position.x <= buildingPos.x + size.width / 2;
+                
+                // Front wall (positive Z) - but not at door
+                const isAtFrontWall = Math.abs(position.z - doorZ) < wallThickness + radius &&
+                                    !isAtDoorX; // Not at door position
+                
+                if (isAtLeftWall || isAtRightWall || isAtBackWall || isAtFrontWall) {
+                    // Collision with wall
+                    return true;
+                }
+            }
         }
     }
     return false;
@@ -1134,24 +1327,52 @@ function checkFenceCollision(position, radius = 1) {
         const fencePos = new THREE.Vector3(fence.position.x, 0, fence.position.z);
         const size = fence.size;
         
-        // Check if position is near fence boundaries
-        const halfWidth = size.width / 2 + radius;
-        const halfDepth = size.depth / 2 + radius;
+        // Fence boundaries
+        const fenceLeft = fencePos.x - size.width / 2;
+        const fenceRight = fencePos.x + size.width / 2;
+        const fenceTop = fencePos.z + size.depth / 2;
+        const fenceBottom = fencePos.z - size.depth / 2;
         
-        // Check if on the fence line (within fence thickness)
-        const fenceThickness = 0.5;
-        const nearTopOrBottom = (Math.abs(position.z - (fencePos.z + size.depth/2)) < fenceThickness + radius ||
-                                  Math.abs(position.z - (fencePos.z - size.depth/2)) < fenceThickness + radius) &&
-                                 position.x >= fencePos.x - halfWidth &&
-                                 position.x <= fencePos.x + halfWidth;
+        // Fence thickness (including posts and boards)
+        const fenceThickness = 0.6;
         
-        const nearLeftOrRight = (Math.abs(position.x - (fencePos.x + size.width/2)) < fenceThickness + radius ||
-                                  Math.abs(position.x - (fencePos.x - size.width/2)) < fenceThickness + radius) &&
-                                 position.z >= fencePos.z - halfDepth &&
-                                 position.z <= fencePos.z + halfDepth;
+        // Check if player is trying to cross the fence from outside to inside or vice versa
+        // Top fence (positive Z)
+        if (position.z >= fenceTop - fenceThickness - radius && 
+            position.z <= fenceTop + fenceThickness + radius &&
+            position.x >= fenceLeft - radius &&
+            position.x <= fenceRight + radius &&
+            position.y >= 0 &&
+            position.y <= size.height + radius) {
+            return true;
+        }
         
-        if ((nearTopOrBottom || nearLeftOrRight) && 
-            position.y >= 0 && 
+        // Bottom fence (negative Z)
+        if (position.z >= fenceBottom - fenceThickness - radius && 
+            position.z <= fenceBottom + fenceThickness + radius &&
+            position.x >= fenceLeft - radius &&
+            position.x <= fenceRight + radius &&
+            position.y >= 0 &&
+            position.y <= size.height + radius) {
+            return true;
+        }
+        
+        // Left fence (negative X)
+        if (position.x >= fenceLeft - fenceThickness - radius && 
+            position.x <= fenceLeft + fenceThickness + radius &&
+            position.z >= fenceBottom - radius &&
+            position.z <= fenceTop + radius &&
+            position.y >= 0 &&
+            position.y <= size.height + radius) {
+            return true;
+        }
+        
+        // Right fence (positive X)
+        if (position.x >= fenceRight - fenceThickness - radius && 
+            position.x <= fenceRight + fenceThickness + radius &&
+            position.z >= fenceBottom - radius &&
+            position.z <= fenceTop + radius &&
+            position.y >= 0 &&
             position.y <= size.height + radius) {
             return true;
         }
@@ -1225,6 +1446,19 @@ function animate() {
         return;
     }
     
+    // Debug: Log movement state occasionally
+    if (Math.random() < 0.01) {
+        console.log('Movement state:', {
+            moveForward,
+            moveBackward,
+            moveLeft,
+            moveRight,
+            gameStarted,
+            velocity: { x: player.velocity.x, z: player.velocity.z },
+            position: { x: camera.position.x, y: camera.position.y, z: camera.position.z }
+        });
+    }
+    
     // Smooth zoom transition
     camera.fov += (currentFOV - camera.fov) * 0.1;
     camera.updateProjectionMatrix();
@@ -1234,8 +1468,10 @@ function animate() {
     if (isCrouching) {
         speed *= 0.5; // Slower when crouching
     }
-    player.velocity.x -= player.velocity.x * 0.1;
-    player.velocity.z -= player.velocity.z * 0.1;
+    
+    // Apply friction
+    player.velocity.x *= 0.9;
+    player.velocity.z *= 0.9;
     
     const direction = new THREE.Vector3();
     
@@ -1252,13 +1488,33 @@ function animate() {
         direction.x += 1;
     }
     
-    direction.normalize();
-    direction.multiplyScalar(speed);
-    direction.applyQuaternion(camera.quaternion);
-    direction.y = 0; // Keep movement horizontal
-    
-    player.velocity.x += direction.x;
-    player.velocity.z += direction.z;
+    // Only apply movement if a key is pressed
+    if (direction.length() > 0) {
+        // Store original direction values before normalization
+        const inputX = direction.x;
+        const inputZ = direction.z;
+        
+        // Get camera's forward direction (horizontal only)
+        const cameraDirection = new THREE.Vector3();
+        camera.getWorldDirection(cameraDirection);
+        cameraDirection.y = 0;
+        cameraDirection.normalize();
+        
+        // Get camera's right direction
+        const cameraRight = new THREE.Vector3();
+        cameraRight.crossVectors(cameraDirection, new THREE.Vector3(0, 1, 0));
+        cameraRight.normalize();
+        
+        // Calculate movement direction relative to camera
+        const moveDirection = new THREE.Vector3();
+        moveDirection.addScaledVector(cameraDirection, -inputZ); // Forward/backward (negative Z is forward)
+        moveDirection.addScaledVector(cameraRight, inputX); // Left/right
+        moveDirection.normalize();
+        moveDirection.multiplyScalar(speed);
+        
+        player.velocity.x += moveDirection.x;
+        player.velocity.z += moveDirection.z;
+    }
     
     // Gravity
     player.velocity.y -= 0.01;
@@ -1277,15 +1533,39 @@ function animate() {
         canJump = true;
     }
     
-    // Check collisions (obstacles, buildings, walls, fences)
-    if (!checkObstacleCollision(newPosition, 1.5) &&
-        !checkBuildingCollision(newPosition, 1.5) &&
-        !checkWallCollision(newPosition, 1.5) &&
-        !checkFenceCollision(newPosition, 1.5)) {
+    // Check collisions (obstacles, buildings, walls, fences) - با try-catch برای جلوگیری از کرش
+    try {
+        const hasObstacleCollision = checkObstacleCollision(newPosition, 1.5);
+        const hasBuildingCollision = checkBuildingCollision(newPosition, 1.5);
+        const hasWallCollision = checkWallCollision(newPosition, 1.5);
+        const hasFenceCollision = checkFenceCollision(newPosition, 1.5);
+        
+        if (!hasObstacleCollision && !hasBuildingCollision && !hasWallCollision && !hasFenceCollision) {
+            camera.position.copy(newPosition);
+        } else {
+            // Only stop velocity if we're actually colliding
+            // Try to move in X or Z direction separately if one is blocked
+            const testX = new THREE.Vector3(newPosition.x, camera.position.y, camera.position.z);
+            const testZ = new THREE.Vector3(camera.position.x, camera.position.y, newPosition.z);
+            
+            if (!checkObstacleCollision(testX, 1.5) && !checkBuildingCollision(testX, 1.5) && 
+                !checkWallCollision(testX, 1.5) && !checkFenceCollision(testX, 1.5)) {
+                camera.position.x = newPosition.x;
+            } else {
+                player.velocity.x = 0;
+            }
+            
+            if (!checkObstacleCollision(testZ, 1.5) && !checkBuildingCollision(testZ, 1.5) && 
+                !checkWallCollision(testZ, 1.5) && !checkFenceCollision(testZ, 1.5)) {
+                camera.position.z = newPosition.z;
+            } else {
+                player.velocity.z = 0;
+            }
+        }
+    } catch (error) {
+        console.error('Error in collision detection:', error);
+        // در صورت خطا، فقط موقعیت را به‌روز کن (بدون collision check)
         camera.position.copy(newPosition);
-    } else {
-        player.velocity.x = 0;
-        player.velocity.z = 0;
     }
     
     // Boundary check (much larger world - 400x400)
@@ -1428,24 +1708,64 @@ function animate() {
         lastSpawnTime = currentTime;
     }
     
-    // Update enemies
+    // Update enemies - با سرعت بیشتر و تعقیب بهتر
     for (const enemy of enemies) {
         const direction = new THREE.Vector3();
         direction.subVectors(camera.position, enemy.position).normalize();
         direction.y = 0;
         
-        const moveDistance = enemy.speed;
+        // سرعت بیشتر وقتی به بازیکن نزدیک‌تر است
+        const distanceToPlayer = enemy.position.distanceTo(camera.position);
+        let speedMultiplier = 1.0;
+        
+        // اگر در شهر است (نزدیک مرکز)، سرعت بیشتری داشته باشد
+        const distanceFromTownCenter = Math.sqrt(
+            Math.pow(enemy.position.x, 2) + Math.pow(enemy.position.z, 2)
+        );
+        if (distanceFromTownCenter < 100) {
+            speedMultiplier = 1.5; // 50% سریع‌تر در شهر
+        }
+        
+        // اگر به بازیکن نزدیک است، سریع‌تر حرکت کند
+        if (distanceToPlayer < 20) {
+            speedMultiplier *= 1.3;
+        }
+        
+        const moveDistance = enemy.speed * speedMultiplier;
         const newPos = enemy.position.clone();
         newPos.add(direction.multiplyScalar(moveDistance));
         
+        // اگر collision دارد، سعی کن از کنار حرکت کنی
         if (!checkObstacleCollision(newPos, 1) &&
             !checkBuildingCollision(newPos, 1) &&
             !checkWallCollision(newPos, 1) &&
             !checkFenceCollision(newPos, 1)) {
             enemy.position.copy(newPos);
+        } else {
+            // اگر collision دارد، سعی کن از راست یا چپ حرکت کنی
+            const rightDirection = new THREE.Vector3();
+            rightDirection.crossVectors(direction, new THREE.Vector3(0, 1, 0)).normalize();
+            
+            // سعی کن از راست حرکت کنی
+            const rightPos = enemy.position.clone();
+            rightPos.add(rightDirection.multiplyScalar(moveDistance));
+            if (!checkObstacleCollision(rightPos, 1) &&
+                !checkBuildingCollision(rightPos, 1) &&
+                !checkWallCollision(rightPos, 1) &&
+                !checkFenceCollision(rightPos, 1)) {
+                enemy.position.copy(rightPos);
+            } else {
+                // سعی کن از چپ حرکت کنی
+                const leftPos = enemy.position.clone();
+                leftPos.add(rightDirection.multiplyScalar(-moveDistance));
+                if (!checkObstacleCollision(leftPos, 1) &&
+                    !checkBuildingCollision(leftPos, 1) &&
+                    !checkWallCollision(leftPos, 1) &&
+                    !checkFenceCollision(leftPos, 1)) {
+                    enemy.position.copy(leftPos);
+                }
+            }
         }
-        
-        const distanceToPlayer = enemy.position.distanceTo(camera.position);
         
         // Enemy shooting (long range) - only if line of sight is clear
         if (distanceToPlayer > 3 && distanceToPlayer < 25 && 
@@ -1769,9 +2089,10 @@ window.addEventListener('resize', () => {
 
 // ========== Initialize Game ==========
 function initGame() {
-    if (gameStarted) return;
+    if (gameInitialized) return;
     
-    gameStarted = true;
+    gameInitialized = true;
+    console.log('Game initialized');
     
     // Use gameConfig for enemy settings
     gameState.enemiesToKillBeforeBoss = 50; // Large cap
@@ -1788,10 +2109,13 @@ function initGame() {
         spawnEnemy();
     }
     
-    // Reset player position
-    camera.position.set(0, 5, 0);
+    // Reset player position - start outside buildings (away from center)
+    // Start at a safe position outside the town center
+    const startX = -30;
+    const startZ = -30;
+    camera.position.set(startX, 5, startZ);
     player.velocity.set(0, 0, 0);
-    player.position.set(0, 5, 0);
+    player.position.set(startX, 5, startZ);
     
     // Hide level selection menu if exists
     const levelSelect = document.getElementById('levelSelect');
@@ -1834,6 +2158,9 @@ function startGame() {
     
     // Setup canvas event listeners (after canvas is initialized)
     setupCanvasEventListeners();
+    
+    // Setup keyboard controls
+    setupKeyboardControls();
     
     // Setup pointer lock
     setupPointerLock();
