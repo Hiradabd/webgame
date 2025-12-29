@@ -234,6 +234,9 @@ const onKeyUp = (event) => {
 document.addEventListener('keydown', onKeyDown);
 document.addEventListener('keyup', onKeyUp);
 
+// ========== Obstacles ==========
+const obstacles = [];
+
 // ========== Ground ==========
 const groundGeometry = new THREE.PlaneGeometry(400, 400);
 const groundMaterial = new THREE.MeshStandardMaterial({
@@ -734,7 +737,6 @@ function updateMissionUI() {
 }
 
 // ========== Obstacles ==========
-const obstacles = [];
 function createObstacle(x, z, size = 3) {
     const geometry = new THREE.BoxGeometry(size, size * 2, size);
     const material = new THREE.MeshStandardMaterial({ color: 0x666688 });
@@ -859,36 +861,40 @@ function reload() {
     }, 2000); // 2 second reload time
 }
 
-// Zoom controls
-canvas.addEventListener('wheel', (event) => {
-    if (gameState.gameOver || gameState.gameWon) return;
-    event.preventDefault();
+// Zoom controls - will be set up after canvas is initialized
+function setupCanvasEventListeners() {
+    if (!canvas) return;
     
-    if (event.deltaY > 0) {
-        // Zoom out
-        isZoomed = false;
-        currentFOV = defaultFOV;
-    } else {
-        // Zoom in
-        isZoomed = true;
-        currentFOV = zoomedFOV;
-    }
-});
-
-canvas.addEventListener('mousedown', (event) => {
-    if (event.button === 0 && document.pointerLockElement === canvas) {
-        shoot();
-    } else if (event.button === 2) {
-        // Right click for zoom
+    canvas.addEventListener('wheel', (event) => {
+        if (gameState.gameOver || gameState.gameWon) return;
         event.preventDefault();
-        isZoomed = !isZoomed;
-        currentFOV = isZoomed ? zoomedFOV : defaultFOV;
-    }
-});
+        
+        if (event.deltaY > 0) {
+            // Zoom out
+            isZoomed = false;
+            currentFOV = defaultFOV;
+        } else {
+            // Zoom in
+            isZoomed = true;
+            currentFOV = zoomedFOV;
+        }
+    });
 
-canvas.addEventListener('contextmenu', (event) => {
-    event.preventDefault(); // Prevent right-click menu
-});
+    canvas.addEventListener('mousedown', (event) => {
+        if (event.button === 0 && document.pointerLockElement === canvas) {
+            shoot();
+        } else if (event.button === 2) {
+            // Right click for zoom
+            event.preventDefault();
+            isZoomed = !isZoomed;
+            currentFOV = isZoomed ? zoomedFOV : defaultFOV;
+        }
+    });
+
+    canvas.addEventListener('contextmenu', (event) => {
+        event.preventDefault(); // Prevent right-click menu
+    });
+}
 
 // ========== Enemies ==========
 const enemies = [];
@@ -1825,6 +1831,9 @@ function startGame() {
         setTimeout(startGame, 100);
         return;
     }
+    
+    // Setup canvas event listeners (after canvas is initialized)
+    setupCanvasEventListeners();
     
     // Setup pointer lock
     setupPointerLock();
